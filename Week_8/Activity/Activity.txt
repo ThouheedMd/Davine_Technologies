@@ -1,11 +1,64 @@
-➢ Monitor the server during normal operation.
-➢ Generate a controlled increase in CPU usage.
-➢ Observe the change in Prometheus metrics.
-➢ Identify the change through Grafana.
-➢ Check relevant Linux logs.
-➢ Create an alert for high CPU usage.
-➢ Investigate the alert and identify the possible cause.
-➢ Restore the server to normal operation.
-➢ Document the complete troubleshooting flow.
-Create a simple monitoring flow:
-    Linux Server → Node Exporter → Prometheus → Grafana → Alert
+WEEK 8 - HANDS-ON ACTIVITY: Investigating Server Health
+========================================================
+Scenario: DevOps Engineer monitoring a Linux server running a web application.
+Uses the monitoring setup from the Weekly Task.
+
+MONITORING FLOW
+---------------
+Linux Server -> Node Exporter -> Prometheus -> Grafana -> Alert
+(see monitoring-architecture-diagram.png)
+
+STEPS AND COMMANDS
+------------------
+0. Start the monitoring stack
+   cd ../Task/monitoring && docker compose up -d
+   Open Grafana http://localhost:3000 -> Dashboards -> DevOps -> Linux Server Overview
+
+1. Monitor the server during normal operation
+   Note the CPU %, memory %, disk % and load. Take a "Before" screenshot.
+   Prometheus query: 100 - (avg by (instance) (rate(node_cpu_seconds_total{mode="idle"}[1m])) * 100)
+
+2. Generate a controlled increase in CPU usage
+   cd Activity/scripts
+   ./cpu_stress.sh 2 300        (2 busy workers, auto-stop after 300 seconds)
+   (Use as many workers as CPU cores to reach a clear spike.)
+
+3. Observe the change in Prometheus metrics
+   http://localhost:9090/graph  -> run the CPU query -> Graph tab
+   The line rises above 80%. Take a screenshot.
+
+4. Identify the change through Grafana
+   The "CPU Usage (%)" panel climbs and the load average rises. Screenshot.
+
+5. Check relevant Linux logs
+   journalctl -t cpu_stress --no-pager -n 10        (or: grep cpu_stress /var/log/syslog)
+   ps -eo pid,user,%cpu,cmd --sort=-%cpu | head -5
+   top -b -n 1 | head -15
+   Optional: ./investigate.sh
+
+6. Create an alert for high CPU usage
+   Rule HighCPUUsage in Task/monitoring/prometheus/alert.rules.yml
+   (CPU > 80% for 1 minute). Reload after edits:
+   docker compose restart prometheus
+   http://localhost:9090/alerts  -> Inactive -> Pending -> Firing
+
+7. Investigate the alert and identify the possible cause
+   Alert fired for instance node-exporter:9100. Top process: "bash -c while :; do :; done"
+   started by cpu_stress.sh; the log shows when it began. Cause: the controlled stress test.
+
+8. Restore the server to normal operation
+   ./cpu_stress.sh stop
+   Confirm CPU returns to normal in Grafana and the alert returns to Inactive/Resolved.
+   Take an "After" screenshot.
+
+9. Document the complete troubleshooting flow
+   Activity/Troubleshooting.md
+
+IMPLEMENTATION SUMMARY
+----------------------
+Monitored a Linux server with Node Exporter, Prometheus and Grafana during normal
+operation, then generated a controlled CPU spike with a busy-loop script. The rise
+was visible in Prometheus and in the Grafana CPU panel, and the HighCPUUsage alert
+moved from Pending to Firing after one minute above 80%. Checked the process list
+and system log to find the cause (the stress test), stopped the workers to restore
+normal operation, and confirmed that CPU dropped and the alert resolved.

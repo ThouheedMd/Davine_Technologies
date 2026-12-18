@@ -1,14 +1,93 @@
-➢ Install Prometheus.
-➢ Install Grafana.
-➢ Configure Prometheus as a Grafana data source.
-➢ Install Node Exporter.
-➢ Configure Prometheus to collect Node Exporter metrics.
-➢ Monitor:
-    o CPU Usage
-    o Memory Usage
-    o Disk Usage
-    o System Uptime
-➢ Create a basic Grafana dashboard.
-➢ Explore important Linux log files.
-➢ Understand the basic purpose of the ELK Stack.
-➢ Configure at least one basic alert. 
+WEEK 8 - WEEKLY TASK: Monitoring, Logging & Observability
+===========================================================
+Two ways to do this. Option A (Docker Compose) is the fastest and is included
+in Task/monitoring/. Option B installs everything directly on Ubuntu.
+
+OPTION A - DOCKER COMPOSE (recommended)
+---------------------------------------
+cd Task/monitoring
+docker compose up -d
+docker compose ps
+Prometheus   http://localhost:9090      Grafana  http://localhost:3000  (admin / admin)
+Node Exporter metrics  http://localhost:9100/metrics
+Prometheus, Grafana, the data source, the dashboard and the alert rules are all
+provisioned automatically from the files in this folder.
+
+OPTION B - NATIVE INSTALL ON UBUNTU
+-----------------------------------
+1. Install Node Exporter
+   wget https://github.com/prometheus/node_exporter/releases/download/v1.8.2/node_exporter-1.8.2.linux-amd64.tar.gz
+   tar xzf node_exporter-1.8.2.linux-amd64.tar.gz
+   sudo cp node_exporter-1.8.2.linux-amd64/node_exporter /usr/local/bin/
+   sudo useradd --no-create-home --shell /bin/false node_exporter
+   Create /etc/systemd/system/node_exporter.service (User=node_exporter,
+   ExecStart=/usr/local/bin/node_exporter), then:
+   sudo systemctl daemon-reload && sudo systemctl enable --now node_exporter
+   curl localhost:9100/metrics | head
+
+2. Install Prometheus
+   sudo apt install -y prometheus        (or download from prometheus.io)
+   Edit /etc/prometheus/prometheus.yml  -> add job "node" with target localhost:9100
+   Copy alert.rules.yml to /etc/prometheus/ and add it under rule_files:
+   sudo systemctl restart prometheus
+   Open http://localhost:9090 -> Status -> Targets (node should be UP)
+
+3. Install Grafana
+   sudo apt install -y apt-transport-https software-properties-common wget
+   (add the Grafana apt repo: https://grafana.com/docs/grafana/latest/setup-grafana/installation/debian/)
+   sudo apt install -y grafana
+   sudo systemctl enable --now grafana-server
+   Open http://localhost:3000  (admin / admin)
+
+STEPS COMMON TO BOTH OPTIONS
+----------------------------
+1. Configure Prometheus as a Grafana data source
+   Grafana -> Connections -> Data sources -> Add -> Prometheus
+   URL: http://prometheus:9090 (Compose)  or  http://localhost:9090 (native)
+   Save & test -> "Successfully queried the Prometheus API"
+
+2. Configure Prometheus to collect Node Exporter metrics
+   scrape_configs job "node" (see prometheus.yml). Verify in Status -> Targets.
+
+3. Monitor CPU, Memory, Disk and Uptime (PromQL, run in Prometheus or Grafana)
+   CPU %    100 - (avg by (instance) (rate(node_cpu_seconds_total{mode="idle"}[1m])) * 100)
+   Memory % (1 - node_memory_MemAvailable_bytes / node_memory_MemTotal_bytes) * 100
+   Disk %   (1 - node_filesystem_avail_bytes{mountpoint="/"} / node_filesystem_size_bytes{mountpoint="/"}) * 100
+   Uptime   time() - node_boot_time_seconds
+
+4. Create a basic Grafana dashboard
+   Provided: "Linux Server Overview" (DevOps folder) with CPU, memory, disk,
+   uptime and load panels. To build your own: Dashboards -> New -> Add
+   visualization -> choose Prometheus -> paste a query above -> Save.
+
+5. Explore important Linux log files
+   ls /var/log
+   sudo tail -n 50 /var/log/syslog          general system messages
+   sudo tail -n 50 /var/log/auth.log        logins, sudo, SSH
+   sudo tail -n 50 /var/log/kern.log        kernel messages
+   sudo tail -n 50 /var/log/dpkg.log        package installs
+   sudo less /var/log/nginx/error.log       web server errors (if installed)
+   dmesg | tail
+   journalctl -u ssh --since "1 hour ago"
+   journalctl -p err -b                     errors since boot
+   sudo grep -i "failed" /var/log/auth.log | tail
+   tail -f /var/log/syslog                  follow a log live
+
+6. Understand the basic purpose of the ELK Stack
+   Elasticsearch (store + search logs), Logstash (collect + transform),
+   Kibana (visualise); Filebeat is a light shipper that sends log files.
+   Prometheus/Grafana = metrics.  ELK = logs.
+
+7. Configure at least one basic alert
+   Provided: Task/monitoring/prometheus/alert.rules.yml
+   (InstanceDown, HighCPUUsage, HighMemoryUsage, LowDiskSpace)
+   View at http://localhost:9090/alerts  (Inactive / Pending / Firing)
+   Optional Grafana alert: Alerting -> Alert rules -> New alert rule ->
+   query CPU % -> condition "is above 80" for 1m.
+
+8. PDF report
+   Task/Report.pdf (monitoring fundamentals, observability, Prometheus, Grafana,
+   Node Exporter, Linux logs, ELK, alerting).
+
+CLEAN UP
+   docker compose down        (add -v to delete stored metrics and dashboards state)
