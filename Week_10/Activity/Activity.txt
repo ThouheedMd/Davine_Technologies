@@ -1,0 +1,68 @@
+WEEK 10 - HANDS-ON ACTIVITY: DevOps Production Readiness Review
+================================================================
+Scenario: DevOps Engineer reviewing an application that already runs through a
+CI/CD pipeline before it is released to production.
+
+FLOW
+----
+Application -> CI/CD Review -> Security Scan -> Identify Issues -> AI Analysis
+            -> Improvements -> Final Deployment   (see production-readiness-workflow.png)
+
+STEPS AND COMMANDS
+------------------
+1. Review the existing application and CI/CD pipeline (Week 9 cicd-app)
+   Read Jenkinsfile, Dockerfile, k8s/deployment.yaml.  "Before" pipeline screenshot.
+
+2. Check the pipeline for unnecessary manual steps
+   Findings: image tagged "latest" as well as build number; no security stages;
+   manifest changes (NetworkPolicy, PDB) applied by hand; concurrent builds allowed.
+   Fix: automate with the hardened pipeline (pipeline/Jenkinsfile.hardened).
+
+3. Review Linux/server configuration for basic security issues
+   sudo ./Task/scripts/linux_audit.sh
+   Typical warnings: root SSH login, password authentication, no firewall,
+   no fail2ban, no automatic updates.
+
+4. Perform security scanning on the application / Docker image
+   checkov -d scan-target/before --framework dockerfile kubernetes
+   npm audit
+   trivy image <user>/cicd-app:<tag>          (if Trivy is installed)
+   Results saved in scan-results/ (before: 14 failed checks).
+
+5. Identify security, automation and reliability gaps
+   Security: containers run as root, no securityContext, no seccomp, writable
+             filesystem, no NetworkPolicy, service-account token mounted, no HEALTHCHECK.
+   Automation: no scan stages, manual manifest steps.
+   Reliability: no PodDisruptionBudget.
+
+6. Use AI to analyze the identified issues and suggest improvements
+   Give the scan output to an AI assistant: "Explain each finding, rank by risk,
+   and give a minimal fix." Verify every suggestion locally before using it.
+   Accepted: securityContext, non-root UID, read-only filesystem, drop capabilities,
+   seccomp, NetworkPolicy, PDB, HEALTHCHECK, automated scan stages.
+   Rejected/deferred: image digest pinning (needs a registry digest at deploy time).
+
+7. Implement selected improvements
+   Task/Updated-YAML/deployment.yaml, networkpolicy.yaml, pdb.yaml,
+   Dockerfile.hardened, docker-compose.hardened.yml, pipeline/Jenkinsfile.hardened,
+   Task/scripts/harden.sh
+
+8. Run the pipeline again after making the changes
+   Commit the changes and push; the webhook starts the hardened pipeline.
+   All security stages must pass before deploy. "After" / "Final" screenshots.
+   Re-scan: checkov -d scan-target/after ...  -> 1 failed check (digest) / 119 passed.
+
+9. Prepare the final Production Readiness Checklist
+   Activity/Production-Readiness-Checklist.md
+
+IMPLEMENTATION SUMMARY
+----------------------
+Reviewed the CI/CD pipeline and application from the internship and scanned the
+Dockerfile and Kubernetes manifest with checkov (14 failed checks), plus an
+npm audit (0 vulnerabilities) and a secret scan (none found). The main gaps were
+root containers, a writable filesystem, no security context, no NetworkPolicy and
+no security stages in the pipeline. Using AI analysis to prioritise, I hardened the
+Dockerfile and Deployment, added a NetworkPolicy and PodDisruptionBudget, and added
+secret, dependency, configuration and image-scan stages to the Jenkins pipeline.
+Re-scanning showed 1 remaining finding (image digest, accepted as a follow-up).
+The pipeline was re-run successfully and a Production Readiness Checklist was produced.

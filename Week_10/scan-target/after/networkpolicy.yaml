@@ -1,0 +1,17 @@
+# Only allow inbound traffic to the app on port 3000; everything else is denied.
+# (Outbound traffic is left open here; tighten it if the app needs no external calls.)
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: web-app-allow-ingress
+  namespace: cicd-app
+spec:
+  podSelector:
+    matchLabels:
+      app: web-app
+  policyTypes:
+    - Ingress
+  ingress:
+    - ports:
+        - protocol: TCP
+          port: 3000

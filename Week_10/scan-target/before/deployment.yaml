@@ -1,0 +1,56 @@
+# Jenkins replaces the three PLACEHOLDER values before applying this file.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: web-app
+  namespace: cicd-app
+  labels:
+    app: web-app
+spec:
+  replicas: 3
+  revisionHistoryLimit: 5
+  minReadySeconds: 5
+  progressDeadlineSeconds: 90
+  selector:
+    matchLabels:
+      app: web-app
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1            # one extra pod during the update
+      maxUnavailable: 0      # never fewer than 3 ready pods: no downtime
+  template:
+    metadata:
+      labels:
+        app: web-app
+    spec:
+      containers:
+        - name: web
+          image: your-dockerhub-username/cicd-app:12
+          ports:
+            - containerPort: 3000
+          env:
+            - name: APP_VERSION
+              value: "12"
+            - name: FAIL_HEALTH
+              value: "false"
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 3000
+            initialDelaySeconds: 2
+            periodSeconds: 3
+            failureThreshold: 3
+          livenessProbe:
+            httpGet:
+              path: /
+              port: 3000
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: 50m
+              memory: 32Mi
+            limits:
+              cpu: 200m
+              memory: 128Mi

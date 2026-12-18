@@ -1,0 +1,85 @@
+# Hardened version of the Week 4 three-tier stack (frontend + backend + database).
+# Improvements: pinned image tags, no root privileges, dropped capabilities, read-only
+# filesystems, resource limits, health checks, secrets from .env, and only the frontend
+# is published to the host (the database and backend are reachable only on the internal network).
+services:
+  frontend:
+    build: ./frontend
+    image: ${DOCKERHUB_USER:-yourname}/week4-frontend:1.0
+    ports:
+      - "8080:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+    networks: [app-net]
+    read_only: true
+    tmpfs:
+      - /var/cache/nginx
+      - /var/run
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE, CHOWN, SETGID, SETUID]
+    deploy:
+      resources:
+        limits: { cpus: "0.50", memory: 128M }
+    restart: unless-stopped
+
+  backend:
+    build: ./backend
+    image: ${DOCKERHUB_USER:-yourname}/week4-backend:1.0
+    expose:
+      - "3000"                         # internal only, not published to the host
+    environment:
+      DB_HOST: db
+      DB_USER: ${POSTGRES_USER}
+      DB_PASSWORD: ${POSTGRES_PASSWORD}   # no default password: .env must define it
+      DB_NAME: ${POSTGRES_DB}
+    depends_on:
+      db:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:3000/api/health || exit 1"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    networks: [app-net]
+    read_only: true
+    tmpfs: [/tmp]
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    deploy:
+      resources:
+        limits: { cpus: "0.50", memory: 256M }
+    restart: unless-stopped
+
+  db:
+    image: postgres:16.4-alpine         # pinned version, not "latest"
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks: [app-net]               # no "ports:" - the database is never exposed to the host
+    security_opt:
+      - no-new-privileges:true
+    deploy:
+      resources:
+        limits: { cpus: "1.0", memory: 512M }
+    restart: unless-stopped
+
+volumes:
+  db-data:
+
+networks:
+  app-net:
+    driver: bridge
+    internal: false

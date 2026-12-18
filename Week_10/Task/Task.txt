@@ -1,0 +1,50 @@
+WEEK 10 - WEEKLY TASK: DevOps Best Practices, DevSecOps, AI for DevOps & Career Preparation
+============================================================================================
+
+1.  Review your previous CI/CD pipeline
+    Compare Activity/pipeline/Jenkinsfile.hardened with the Week 9 Jenkinsfile.
+    Questions: manual steps? tests? security checks? verify? rollback?
+
+2.  Review and improve your YAML configuration
+    Task/Updated-YAML/deployment.yaml          (Kubernetes: security context, probes, limits)
+    Task/Updated-YAML/networkpolicy.yaml, pdb.yaml
+    Task/Updated-YAML/docker-compose.hardened.yml
+    Validate:  python3 -c "import yaml,sys; yaml.safe_load(open('file.yaml'))"
+               (or: yamllint file.yaml)
+
+3.  Apply basic Linux hardening practices
+    sudo ./scripts/linux_audit.sh              # read-only audit (before)
+    sudo ./scripts/harden.sh --dry-run         # preview
+    sudo ./scripts/harden.sh                   # apply (keep a second SSH session open!)
+    sudo ./scripts/linux_audit.sh              # audit again (after)
+
+4.  Perform a basic security scan on the application / container
+    pip install checkov
+    ./scripts/security_scan.sh <project-dir> [image-name]
+    Optional: trivy image <image>   |   hadolint Dockerfile
+
+5.  Identify potential vulnerabilities or misconfigurations
+    See Task/Security-Scan-Report.pdf (14 findings before, 1 after).
+
+6.  Document the issues found and their solutions
+    Task/DevSecOps-Improvement-Report.pdf
+
+7.  Review the SDLC and identify where DevOps and DevSecOps practices are applied
+    Covered in Task/DevSecOps-Improvement-Report.pdf (SDLC table).
+
+8.  Use AI to suggest improvements to your DevOps workflow
+    Paste scan results / YAML into an AI assistant, ask for prioritised fixes,
+    then TEST each suggestion before applying it.
+
+9.  Prepare a DevOps-focused resume
+    Task/Resume.docx  (replace the [placeholders] with your details)
+
+10. Prepare answers for common DevOps interview questions
+    Task/Interview-Preparation.pdf
+
+SUBMISSION CHECKLIST
+    [x] Updated YAML Configuration     -> Task/Updated-YAML/
+    [x] Security Scan Report           -> Task/Security-Scan-Report.pdf
+    [x] DevSecOps Improvement Report   -> Task/DevSecOps-Improvement-Report.pdf
+    [x] Updated Resume                 -> Task/Resume.docx
+    [x] Interview Preparation Document -> Task/Interview-Preparation.pdf
