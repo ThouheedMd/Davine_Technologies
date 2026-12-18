@@ -1,0 +1,15 @@
+# The Service selector decides which colour receives live traffic.
+apiVersion: v1
+kind: Service
+metadata:
+  name: demo-service
+  namespace: bluegreen-demo
+spec:
+  type: NodePort
+  selector:
+    app: demo
+    color: blue          # switch to "green" to cut over
+  ports:
+    - port: 80
+      targetPort: 80
+      nodePort: 30200

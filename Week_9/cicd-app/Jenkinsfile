@@ -1,0 +1,129 @@
+// CI/CD pipeline: GitHub -> Build -> Test -> Docker -> Deploy (rolling) -> Verify -> Rollback on failure
+pipeline {
+    agent any
+
+    options {
+        timestamps()
+        timeout(time: 15, unit: 'MINUTES')
+        buildDiscarder(logRotator(numToKeepStr: '10'))
+    }
+
+    parameters {
+        booleanParam(name: 'INJECT_FAULT', defaultValue: false,
+                     description: 'Deploy a deliberately unhealthy version to test the automatic rollback')
+    }
+
+    triggers {
+        githubPush()
+    }
+
+    environment {
+        DOCKERHUB_USER = 'your-dockerhub-username'      // <-- change this
+        IMAGE_NAME     = 'cicd-app'
+        IMAGE          = "${DOCKERHUB_USER}/${IMAGE_NAME}"
+        TAG            = "${env.BUILD_NUMBER}"
+        K8S_NAMESPACE  = 'cicd-app'
+        DEPLOYMENT     = 'web-app'
+        FAULT          = "${params.INJECT_FAULT}"
+    }
+
+    stages {
+        stage('Checkout') {
+            steps {
+                checkout scm
+                sh 'git log -1 --pretty="Commit: %h - %s (%an)"'
+            }
+        }
+
+        stage('Build') {
+            steps {
+                sh 'node --version && npm --version'
+                sh 'npm run build'
+            }
+        }
+
+        stage('Test') {
+            steps {
+                sh 'npm test'
+            }
+        }
+
+        stage('Docker Build') {
+            steps {
+                sh 'docker build -t ${IMAGE}:${TAG} -t ${IMAGE}:latest .'
+                sh 'docker images ${IMAGE}'
+            }
+        }
+
+        stage('Docker Push') {
+            steps {
+                withCredentials([usernamePassword(credentialsId: 'dockerhub-creds',
+                                                  usernameVariable: 'DH_USER',
+                                                  passwordVariable: 'DH_PASS')]) {
+                    sh '''
+                        echo "$DH_PASS" | docker login -u "$DH_USER" --password-stdin
+                        docker push ${IMAGE}:${TAG}
+                        docker push ${IMAGE}:latest
+                        docker logout
+                    '''
+                }
+            }
+        }
+
+        stage('Deploy (Rolling Update)') {
+            steps {
+                withCredentials([file(credentialsId: 'kubeconfig', variable: 'KUBECONFIG')]) {
+                    script { env.DEPLOYED = 'true' }
+                    sh '''
+                        kubectl apply -f k8s/namespace.yaml
+                        kubectl apply -f k8s/service.yaml
+                        sed -e "s|IMAGE_PLACEHOLDER|${IMAGE}:${TAG}|" \
+                            -e "s|VERSION_PLACEHOLDER|${TAG}|" \
+                            -e "s|FAULT_PLACEHOLDER|${FAULT}|" k8s/deployment.yaml | kubectl apply -f -
+                        kubectl annotate deployment/${DEPLOYMENT} -n ${K8S_NAMESPACE} \
+                            kubernetes.io/change-cause="Jenkins build #${TAG}" --overwrite
+                        kubectl rollout status deployment/${DEPLOYMENT} -n ${K8S_NAMESPACE} --timeout=120s
+                    '''
+                }
+            }
+        }
+
+        stage('Verify') {
+            steps {
+                withCredentials([file(credentialsId: 'kubeconfig', variable: 'KUBECONFIG')]) {
+                    sh '''
+                        kubectl get pods -n ${K8S_NAMESPACE} -o wide
+                        RESULT=$(kubectl exec -n ${K8S_NAMESPACE} deploy/${DEPLOYMENT} -- wget -qO- http://localhost:3000/version)
+                        echo "Running: $RESULT"
+                        echo "$RESULT" | grep -q "version=${TAG}"
+                    '''
+                }
+            }
+        }
+    }
+
+    post {
+        success {
+            echo "SUCCESS: build #${TAG} deployed and verified."
+        }
+        failure {
+            script {
+                if (env.DEPLOYED == 'true') {
+                    echo 'Deployment or verification failed - rolling back to the previous version.'
+                    withCredentials([file(credentialsId: 'kubeconfig', variable: 'KUBECONFIG')]) {
+                        sh '''
+                            kubectl rollout undo deployment/${DEPLOYMENT} -n ${K8S_NAMESPACE} || echo "No previous revision to roll back to"
+                            kubectl rollout status deployment/${DEPLOYMENT} -n ${K8S_NAMESPACE} --timeout=120s || true
+                            kubectl get pods -n ${K8S_NAMESPACE}
+                        '''
+                    }
+                } else {
+                    echo 'Failed before deployment - nothing to roll back.'
+                }
+            }
+        }
+        always {
+            echo "Build #${env.BUILD_NUMBER} finished: ${currentBuild.currentResult}"
+        }
+    }
+}

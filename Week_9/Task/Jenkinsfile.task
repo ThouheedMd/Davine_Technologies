@@ -1,0 +1,48 @@
+// Weekly task: Checkout -> Build -> Test -> Package (Docker image build and push)
+pipeline {
+    agent any
+
+    environment {
+        DOCKERHUB_USER = 'your-dockerhub-username'      // <-- change this
+        IMAGE          = "${DOCKERHUB_USER}/cicd-app"
+        TAG            = "${env.BUILD_NUMBER}"
+        APP_ENV        = 'ci'
+    }
+
+    stages {
+        stage('Checkout') {
+            steps {
+                git branch: 'main', url: 'https://github.com/<your-username>/<your-repo>.git'
+            }
+        }
+        stage('Build') {
+            steps {
+                sh 'npm run build'
+            }
+        }
+        stage('Test') {
+            steps {
+                sh 'npm test'            // automated test stage: fails the pipeline on error
+            }
+        }
+        stage('Package') {
+            steps {
+                sh 'docker build -t ${IMAGE}:${TAG} -t ${IMAGE}:latest .'
+                withCredentials([usernamePassword(credentialsId: 'dockerhub-creds',
+                                                  usernameVariable: 'DH_USER',
+                                                  passwordVariable: 'DH_PASS')]) {
+                    sh '''
+                        echo "$DH_PASS" | docker login -u "$DH_USER" --password-stdin
+                        docker push ${IMAGE}:${TAG}
+                        docker push ${IMAGE}:latest
+                    '''
+                }
+            }
+        }
+    }
+
+    post {
+        success { echo "Image ${IMAGE}:${TAG} built and pushed." }
+        failure { echo 'Pipeline failed - check the Console Output.' }
+    }
+}

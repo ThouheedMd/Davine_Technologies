@@ -1,0 +1,73 @@
+WEEK 9 - HANDS-ON ACTIVITY: Safe Releases with Rolling Deployment and Rollback
+===============================================================================
+Scenario: DevOps Engineer for a team that releases web application updates often.
+The team wants less downtime and a safe way to release and roll back versions.
+
+FLOW
+----
+GitHub -> Jenkins -> Build -> Test -> Docker -> Deploy -> Verify -> Rollback
+(see pipeline-architecture-diagram.png)
+
+PREREQUISITES
+-------------
+Minikube running (Week 7), Jenkins with Docker + kubectl, credentials
+dockerhub-creds and kubeconfig, DOCKERHUB_USER set in the Jenkinsfile.
+
+STEPS AND COMMANDS
+------------------
+1. Use the existing application
+   cicd-app/ (Node.js service with /health and /version).
+
+2. Connect the repository with Jenkins
+   Pipeline job "cicd-pipeline" -> Pipeline script from SCM -> Jenkinsfile.
+
+3. Create an automated CI/CD pipeline
+   Stages: Checkout, Build, Test, Docker Build, Docker Push,
+           Deploy (Rolling Update), Verify. Rollback runs automatically if
+           Deploy or Verify fails (post { failure }).
+
+4. Build and test the application automatically
+   Build #1 runs npm run build and npm test (4 tests).
+
+5. Create a Docker image as part of the pipeline
+   Image <user>/cicd-app:<build-number> is built and pushed to Docker Hub.
+
+6. Deploy the new application version
+   Build #1: kubectl apply creates the Deployment (3 replicas).
+
+7. Perform a rolling deployment
+   Change the app (for example the page text), push to GitHub -> build #2.
+   Watch:  kubectl get pods -n cicd-app -w
+   One new pod starts and becomes ready before an old pod is removed
+   (maxSurge 1, maxUnavailable 0): no downtime.
+   kubectl rollout history deployment/web-app -n cicd-app
+
+8. Verify the new version is running
+   kubectl exec -n cicd-app deploy/web-app -- wget -qO- http://localhost:3000/version
+   -> version=2
+   curl $(minikube service web-service -n cicd-app --url)/version
+   The pipeline's Verify stage checks the same automatically.
+
+9. Introduce a controlled deployment issue
+   Jenkins -> Build with Parameters -> tick INJECT_FAULT -> Build (build #3).
+   This deploys a version whose /health returns HTTP 500.
+
+10. Roll back to the previous working version
+    The new pods never become ready, so the rolling update stalls while the
+    old pods keep serving traffic. rollout status times out, the stage fails,
+    and post { failure } runs  kubectl rollout undo.
+    Manual equivalent:  kubectl rollout undo deployment/web-app -n cicd-app
+    Confirm:  curl .../version  -> still the version from build #2.
+
+11. Document the complete deployment flow
+    Activity/Deployment-Report.md
+
+IMPLEMENTATION SUMMARY
+----------------------
+Connected a Node.js application repository to Jenkins and built a CI/CD pipeline
+that builds, tests, packages the app as a Docker image, pushes it to Docker Hub
+and deploys it to Kubernetes with a rolling update. A Verify stage checks the
+running version. A new release was deployed with zero downtime. A controlled
+deployment issue (unhealthy version) was then introduced: readiness probes kept
+the broken pods out of service, the rollout failed and the pipeline rolled back
+automatically to the previous working version.

@@ -1,0 +1,12 @@
+{
+  "name": "cicd-app",
+  "version": "1.0.0",
+  "description": "Sample app for the Week 9 CI/CD and deployment strategies pipeline",
+  "main": "app.js",
+  "scripts": {
+    "build": "node --check app.js && echo Build OK",
+    "test": "node --test",
+    "start": "node app.js"
+  },
+  "license": "ISC"
+}
