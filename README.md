@@ -37,6 +37,10 @@ Namespaces, Kubectl commands, Helm basics, and Ingress introduction.
 Prometheus, Grafana, Node Exporter, Linux logs, ELK overview,
 metrics, dashboard, alerts, and troubleshooting fundamentals.
 
+### Week 09 - Advanced CI/CD & Deployment Strategies
+
+### Week 10 - DevOps Best Practices, DevSecOps, AI for DevOps & Career Preparation
+
 ## Repository Structure
 
 - Week-01 -> 
@@ -55,4 +59,8 @@ metrics, dashboard, alerts, and troubleshooting fundamentals.
     Kubernetes & Container Orchestration
 - Week-08 ->
     Monitoring, Logging & Observability
+- Week-09 ->
+    Advanced CI/CD & Deployment Strategies
+- Week-10 ->
+    DevOps Best Practices, DevSecOps, AI for DevOps & Career Preparation
 - README.md
